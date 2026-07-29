@@ -17,6 +17,10 @@ It was written for Foxglove desktop **2.57.0** on Ubuntu (amd64).
 
 Only dependency: `websocket-client` (see `requirements.txt`).
 
+`session-transcript.json` is the full conversation transcript for the Cloud
+Agent run that produced this toolkit (fetched via the Cursor cloud MCP), kept
+here for provenance.
+
 ## Prerequisites
 
 1. Install the desktop app (Ubuntu/amd64):

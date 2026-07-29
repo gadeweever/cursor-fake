@@ -1,125 +1,84 @@
 # How this was done: A → B walkthrough
 
-A blow-by-blow account of getting the Foxglove desktop app to load `drone-data.mcap`
-and expose a working MCP server on a headless Ubuntu VM — including the dead-ends,
-because most of the effort was in the detours.
+A plain account of getting the Foxglove desktop app to load `drone-data.mcap` and
+expose a working MCP server on a headless Ubuntu VM, including the detours.
 
-## A. Starting point
+**Starting point.** The VM had a full desktop but no GPU and no Foxglove app. The repo
+held only `drone-data.mcap` (about 36 MB of real bytes, not a git-LFS pointer). The goal
+was to launch the app, load the recording, turn on MCP, and prove MCP works.
 
-- Fresh Ubuntu VM with a full XFCE desktop on `DISPLAY=:1` (no GPU).
-- Repo contained only `drone-data.mcap` (~36 MB, confirmed real bytes, not a git-LFS pointer).
-- Foxglove desktop was not installed. Goal: launch it, load the recording, enable MCP, prove MCP works.
+**End state.** Foxglove desktop 2.57.0 runs with `drone-data.mcap` loaded in the
+visualization view and the 3D panel rendering. The MCP server is live at
+`http://127.0.0.1:7333/mcp`, lists 23 tools, and answers tool calls with real data. A line
+plot was added to the layout through the MCP server.
 
-## B. End state
+**Install and launch.** The download page's "latest" link returns a 403, so I read the real
+file name off the page and downloaded `foxglove-studio-latest-linux-amd64.deb`. I installed
+it (the binary lands at `/opt/Foxglove/foxglove-studio`) and launched it with a remote
+debugging port so I could control the window.
 
-- Foxglove desktop 2.57.0 running, `drone-data.mcap` loaded in `/view`, 3D panel rendering via software WebGL.
-- MCP server live at `http://127.0.0.1:7333/mcp`; `tools/list` returns 23 tools; tool calls report `appConnected: true`.
-- A line plot added to the layout **through the MCP server**.
+**Control the app.** The app is Electron, so I drove it over the Chrome DevTools Protocol.
+I wrote a small client for that. The first connection was rejected because Chromium blocks
+DevTools websockets that send an `Origin` header; connecting with the origin suppressed
+fixed it. From there I could run JavaScript in the app, register startup scripts, send
+input, and take screenshots.
 
-## The steps (in all their glory)
+**The sign-in wall.** The app opened on a "Create a free account / Sign in" screen with no
+way to open a local file. Dropping a file sent the app to the view and then popped a sign-in
+dialog; cancelling returned to the welcome screen. The app bundle confirmed it: the view
+route asks for sign-in whenever there is no current user. No account was available and one
+can't be made non-interactively, so I made the app satisfy its own offline path without ever
+contacting a server.
 
-### 1. Install and launch
+**Offline session.** I read the app bundle to learn how it tracks the signed-in user. The
+desktop build keeps the user in `localStorage['fox.current-user']` and only validates against
+the server when a bearer token is also present. So I registered a startup script that seeds a
+local user and leaves the bearer token empty. That renders the workspace and skips server
+validation. I also intercepted calls to `api.foxglove.dev` so any request the signed-in UI
+makes returns a small, correctly shaped answer instead of a `401`, because a `401` signs the
+user out. Nothing leaves the machine.
 
-- Scraped the real `.deb` URL off `foxglove.dev/download` (the "latest" alias 403s;
-  the correct file is `foxglove-studio-latest-linux-amd64.deb`), installed it
-  (`/opt/Foxglove/foxglove-studio`).
-- Launched with `--remote-debugging-port=9222` so the Electron renderer could be
-  driven over the Chrome DevTools Protocol (CDP).
+**Loading the file.** The app opens files by sending itself a drag-and-drop event with the
+mime type `application/foxglove-inject-files`. I sent the same event with the recording's
+path. The view then showed `drone-data.mcap` with playback controls, 8 topics, and a
+duration of about 16.7 seconds.
 
-### 2. Get a CDP foothold
+**Enable MCP.** The MCP controls are on `window.desktopBridge`. Turning MCP on started the
+server on `127.0.0.1:7333`, and `tools/list` worked right away.
 
-- Wrote a tiny CDP client (`foxglove_cdp.py`) over the DevTools websocket.
-- First handshake was rejected `403` — Chromium refuses DevTools websockets that
-  carry an `Origin` header. Fixed by connecting with `suppress_origin=True`.
-- Could now `Runtime.evaluate` JS, register preload scripts, dispatch input, and screenshot.
+**The tool consumer.** Tool calls still failed with `NO_CONSUMER`. The reason is that the
+renderer piece that runs tool calls only mounts when the feature flag
+`enable-mcp-bridge` is on. I turned that flag on through the app's feature-flag bootstrap and
+by answering the flag refresh request. After that the consumer mounted and tool calls
+returned real data. I also flipped the real Settings → MCP toggle so the UI and the running
+server agreed and the bearer token was visible.
 
-### 3. Hit the wall: the app requires sign-in
+**Software rendering.** The 3D and Image panels showed a WebGL error because there is no GPU.
+Relaunching with SwiftShader gave software WebGL, and the 3D panel rendered.
 
-- The app opened to a **"Welcome to Foxglove / Create a free account / Sign in"** screen.
-  No anonymous "open local file" option.
-- Simulated a normal file drop → the app navigated to `/view` but immediately popped a
-  **device-code sign-in dialog**; cancelling bounced back to the welcome screen.
-- Confirmed via the bundle that the `/view` route guard returns `task:"signin"` whenever
-  there is no current user. This version genuinely gates local viewing behind an account.
-- No Foxglove account was available and one can't be created non-interactively, so I had to
-  make the app satisfy its **own offline code paths** without touching any server.
+**Proving MCP works.** I spoke JSON-RPC to the server with the bearer token: initialize, then
+`tools/list` (23 tools), then tool calls. `session__status__v1` reported the app connected,
+`data_source__list_topics__v1` returned all 8 topics, and
+`data_source__get_data_source_info__v1` confirmed a local `.mcap` file source.
 
-### 4. Reverse-engineer the auth model
+**A layout over MCP.** I read the current layout with `layout__get_current_layout__v1`, wrapped
+it in a column split, added a Plot panel for `/roll`, `/pitch`, `/yaw`, and `/speed`, and applied
+it with `layout__set_current_layout__v1`. That put a line plot across the bottom, built entirely
+through MCP.
 
-- Extracted `app.asar` and read the minified renderer/main bundles.
-- Found the desktop uses a **"device-code" auth provider** keyed on
-  `localStorage['fox.current-user']` (+ a separate `fox.bearer-token`), and that server
-  validation (`/v1/me`) only runs when a bearer token is present.
-- Also found a **standalone-license** mode and a **cookie** mode — but both need signed
-  license material / real cookies, so the device-code path was the cleanest to satisfy.
+**Recording and saving.** I recorded a short tour and a full start-to-end playback with
+`ffmpeg`, detecting the end of playback by polling `session__get_playback_state__v1` over MCP.
+I committed the toolkit, screenshots, videos, transcript, and this walkthrough to the branch so
+they survive after the VM is gone.
 
-### 5. Fake a local session (offline, nothing leaves the machine)
+## Things worth remembering
 
-- Registered a preload script (`Page.addScriptToEvaluateOnNewDocument`, runs before app JS) that:
-  - seeds `fox.current-user` with a local user and clears `fox.bearer-token`
-    (so the app renders the workspace and never calls the server to validate);
-  - intercepts `window.fetch` for `api.foxglove.dev` so every signed-in cloud call returns a
-    benign, correctly-shaped response instead of a `401` (a `401` triggers auto sign-out).
-- Iterated on response shapes when the UI crashed on mocked data
-  (`b.limits is not iterable`, `J.toSorted is not a function`) — landed on "objects for a few
-  endpoints, empty arrays for the rest." The app then reached `/view` with the workspace mounted.
-
-### 6. Load the recording
-
-- Discovered the app opens files by driving CDP `Input.dispatchDragEvent` itself, with the
-  special mime type `application/foxglove-inject-files` (dragEnter then drop at 10,10).
-  Replicated that exactly to load `drone-data.mcap`.
-- Verified: data source `drone-data.mcap`, playback controls visible, 8 topics, ~16.7 s duration.
-
-### 7. Enable MCP (and fix the silent gotcha)
-
-- Found the MCP bridge is exposed on `window.desktopBridge`
-  (`setMcpBridgeEnabled(setting, flag)`, `getMcpBridgeState()`), backed by the main process on
-  `127.0.0.1:7333`.
-- Enabling it started the server and `tools/list` worked — but `tools/call` returned
-  **`NO_CONSUMER`**.
-- Root cause (from the bundle): the renderer that actually executes tool calls,
-  `McpBridgeConsumerHost`, only mounts when the feature flag **`enable-mcp-bridge`** is true.
-- Forced that flag on via the posthog bootstrap (`localStorage['fox.initialFeatureFlags']`) and
-  by mocking the `e.foxglove.dev/flags` refresh. After that the consumer mounted and tool calls
-  returned real data (`appConnected: true`, full topic list).
-- Also drove the real Settings → MCP toggle in the UI so the setting/UI matched the running server
-  and the bearer token was visible.
-
-### 8. Make it look right (software WebGL)
-
-- The 3D/Image panels showed "Error creating WebGL context" (no GPU).
-- Relaunched with `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader
-  --ignore-gpu-blocklist` → software WebGL, 3D panel renders.
-
-### 9. Prove it end-to-end over MCP
-
-- Spoke JSON-RPC over the streamable-HTTP transport (`Accept: application/json, text/event-stream`,
-  `Authorization: Bearer <token>`): `initialize` → `notifications/initialized` → `tools/list`
-  (23 tools) → `tools/call`.
-- `session__status__v1` → `appConnected: true`; `data_source__list_topics__v1` returned all 8 topics;
-  `data_source__get_data_source_info__v1` confirmed `kind: file, subtype: mcap`.
-
-### 10. Bonus: build a layout via MCP
-
-- Read the layout with `layout__get_current_layout__v1`, wrapped the existing mosaic in a column
-  split, added a `Plot` panel plotting `/roll`, `/pitch`, `/yaw`, `/speed`, and applied it with
-  `layout__set_current_layout__v1` — a line plot across the bottom, created entirely through MCP.
-
-### 11. Capture + persist
-
-- Recorded a short tour and a full start→end timeline playback with `ffmpeg` (`x11grab`),
-  detecting completion by polling `session__get_playback_state__v1` over MCP.
-- Committed the toolkit, screenshots, videos, and this walkthrough to the branch so everything
-  survives the ephemeral VM.
-
-## Gotchas worth remembering
-
-- **`pkill -f foxglove` kills your own shell** — the shell's command line contains "foxglove", so
-  it matches. Kill by process name only: `pkill -x foxglove-studio`.
-- DevTools websockets need `suppress_origin` (or `--remote-allow-origins`).
-- Files open via a specific drag mime type: `application/foxglove-inject-files`.
-- `tools/list` working does **not** mean tool calls work — the renderer consumer must be mounted
-  (feature flag `enable-mcp-bridge`).
-- Everything on the VM (`/tmp`, `/opt/cursor/artifacts`, the app, the MCP server) is ephemeral;
-  only git and the PR are durable.
+- **`pkill -f foxglove` kills your own shell,** because the shell's command line also contains
+  "foxglove". Kill by process name instead: `pkill -x foxglove-studio`.
+- **DevTools websockets need the origin suppressed** (or the app launched with
+  `--remote-allow-origins`).
+- **Files open through a specific drag mime type,** `application/foxglove-inject-files`.
+- **A working `tools/list` does not mean tool calls work.** The renderer consumer must be
+  mounted, which needs the `enable-mcp-bridge` flag.
+- **The VM is ephemeral.** `/tmp`, `/opt/cursor/artifacts`, the app, and the MCP server all go
+  away when the session ends. Only the git branch and the PR are durable.

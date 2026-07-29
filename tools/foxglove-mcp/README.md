@@ -91,6 +91,22 @@ offline code paths (documented in that file):
 Nothing leaves the machine; the MCP server itself is local-only on
 `127.0.0.1:7333`.
 
+## Screenshots
+
+Captured during the run (see `screenshots/`):
+
+| File | Shows |
+| --- | --- |
+| `screenshots/01-signin-wall.png` | The 2.57 sign-in wall (why the offline bootstrap is needed). |
+| `screenshots/02-view-loaded-3d.png` | `drone-data.mcap` loaded in `/view` with the 3D panel rendered (SwiftShader). |
+| `screenshots/03-topics-list.png` | Topics tab listing all 8 topics with rates and message counts. |
+| `screenshots/04-source-info-duration.png` | Source info: filename, start/end (playback duration). |
+| `screenshots/05-mcp-settings-enabled.png` | Settings → MCP with the server enabled (endpoint + bearer token). |
+
+![Recording loaded in the visualization view](screenshots/02-view-loaded-3d.png)
+
+![MCP settings enabled](screenshots/05-mcp-settings-enabled.png)
+
 ## Verified results (drone-data.mcap)
 
 * **Data source:** `drone-data.mcap` (kind `file`, subtype `mcap`).

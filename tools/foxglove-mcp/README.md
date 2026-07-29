@@ -103,6 +103,9 @@ Captured during the run (see `screenshots/`):
 | `screenshots/04-source-info-duration.png` | Source info: filename, start/end (playback duration). |
 | `screenshots/05-mcp-settings-enabled.png` | Settings → MCP with the server enabled (endpoint + bearer token). |
 
+A full timeline playback (start → end, ~16.7 s) is recorded in
+`screenshots/full-timeline-playback.mp4`.
+
 ![Recording loaded in the visualization view](screenshots/02-view-loaded-3d.png)
 
 ![MCP settings enabled](screenshots/05-mcp-settings-enabled.png)

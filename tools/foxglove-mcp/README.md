@@ -102,13 +102,19 @@ Captured during the run (see `screenshots/`):
 | `screenshots/03-topics-list.png` | Topics tab listing all 8 topics with rates and message counts. |
 | `screenshots/04-source-info-duration.png` | Source info: filename, start/end (playback duration). |
 | `screenshots/05-mcp-settings-enabled.png` | Settings → MCP with the server enabled (endpoint + bearer token). |
+| `screenshots/06-view-loaded-nogpu.png` | Same view before software WebGL was enabled (3D panel shows the WebGL error). |
+| `screenshots/07-line-plot-bottom.png` | A line plot added at the bottom via the MCP `layout__set_current_layout__v1` tool. |
 
-A full timeline playback (start → end, ~16.7 s) is recorded in
-`screenshots/full-timeline-playback.mp4`.
+Videos:
+
+* `screenshots/full-timeline-playback.mp4` — full timeline playback (start → end, ~16.7 s).
+* `screenshots/session-demo.mp4` — short tour (Topics, Source info, playback, Settings → MCP).
 
 ![Recording loaded in the visualization view](screenshots/02-view-loaded-3d.png)
 
 ![MCP settings enabled](screenshots/05-mcp-settings-enabled.png)
+
+![Line plot added at the bottom via MCP](screenshots/07-line-plot-bottom.png)
 
 ## Verified results (drone-data.mcap)
 

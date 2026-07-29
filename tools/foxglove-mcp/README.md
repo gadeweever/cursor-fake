@@ -19,7 +19,8 @@ Only dependency: `websocket-client` (see `requirements.txt`).
 
 `session-transcript.json` is the full conversation transcript for the Cloud
 Agent run that produced this toolkit (fetched via the Cursor cloud MCP), kept
-here for provenance.
+here for provenance. `WALKTHROUGH.md` is a bullet-pointed A → B account of how it
+was built, including the dead-ends.
 
 ## Prerequisites
 
